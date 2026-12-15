@@ -6,10 +6,12 @@ on:
       timezone: 'Asia/Shanghai'
     - cron: '17 2,5,8,11,14,17,20,23 * * *'
       timezone: 'Asia/Shanghai'
-  push:
-    branches: [main]
-    paths: ['.github/workflows/checkin.yml']
-  workflow_dispatch:  # 允许手动触发
+  workflow_dispatch:
+    inputs:
+      check_ap:
+        description: '按仓库设置检查 AP 并合成青铜果实'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,7 +22,6 @@ concurrency:
 
 jobs:
   checkin:
-    if: github.event_name != 'push' || github.event.before == '7862dc11d9eb8293fe496087b364424c538a97c4'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -38,7 +39,7 @@ jobs:
       - name: FGO daily check-in
         env:
           FGO_AUTH_JSON: ${{ secrets.FGO_AUTH_JSON }}
-          FGO_APPLE_NUM: ${{ (github.event.schedule == '17 2,5,8,11,14,17,20,23 * * *' || github.event_name == 'push') && (vars.FGO_APPLE_NUM || '0') || '0' }}
+          FGO_APPLE_NUM: ${{ (github.event.schedule == '17 2,5,8,11,14,17,20,23 * * *' || (github.event_name == 'workflow_dispatch' && inputs.check_ap)) && (vars.FGO_APPLE_NUM || '0') || '0' }}
           FGO_APPLE_AP_MIN: ${{ vars.FGO_APPLE_AP_MIN || '120' }}
           FGO_CAN_REFRESH: ${{ secrets.FGO_UPDATE_PAT != '' }}
         run: |
