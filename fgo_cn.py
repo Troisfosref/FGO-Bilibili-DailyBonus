@@ -290,7 +290,9 @@ def ap_state(payload: dict[str, Any]) -> dict[str, int]:
     replaced = cache.get("replaced") or {}
     game = (replaced.get("userGame") or [{}])[0] if replaced.get("userGame") else {}
     act_max = int(game.get("actMax") or 0)
-    recover_at = int(game.get("actRecoverAt") or 0)
+    if game.get("actRecoverAt") in (None, ""):
+        raise FgoError("响应中缺少 actRecoverAt, 无法计算 AP")
+    recover_at = int(game["actRecoverAt"])
     if act_max <= 0:
         raise FgoError("响应中缺少 actMax, 无法计算 AP")
     if recover_at <= server_time:
@@ -450,12 +452,12 @@ def toplogin(access_token: str, mid: int, username: str, nickname: str,
             st = ap_state(payload)
             apple["ap_before"] = st["ap"]
             log_cb(f"当前 AP: {st['ap']}/{st['act_max']}")
-        except FgoError as exc:
+        except (FgoError, TypeError, ValueError) as exc:
             log_cb(f"AP 检测失败: {exc}")
             st = None
         # apple_min_ap < 0 表示"AP 满了才合成" (阈值 = actMax, 等级提升后自适应)
         threshold = (st["act_max"] if apple_min_ap < 0 else apple_min_ap) if st else 0
-        if threshold > 0 and (st is None or st["ap"] < threshold):
+        if st is None or st["ap"] < threshold:
             reason = (f"AP={st['ap']}/{st['act_max']} < {threshold}, 未达合成阈值"
                       if st else "AP 检测失败, 无法判断阈值")
             apple["errors"].append(reason)
