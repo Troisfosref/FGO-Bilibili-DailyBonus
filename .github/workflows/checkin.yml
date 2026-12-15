@@ -8,30 +8,44 @@ on:
     - cron: '17 */3 * * *'
   workflow_dispatch:  # 允许手动触发
 
+permissions:
+  contents: read
+
+concurrency:
+  group: fgo-checkin
+  cancel-in-progress: false
+
 jobs:
   checkin:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install requests pynacl
+        run: python -m pip install requests pynacl
 
       - name: FGO daily check-in
-        run: python checkin.py
         env:
           FGO_AUTH_JSON: ${{ secrets.FGO_AUTH_JSON }}
-          # 每次运行自动合成的青铜果实数量 (0=关闭); 在仓库 Settings > Variables 设置
-          FGO_APPLE_NUM: ${{ vars.FGO_APPLE_NUM || '0' }}
-          # AP 达到该阈值才开始合成 (默认120; 设为 max = AP满了才合成); 也在仓库 Settings > Variables 设置
+          FGO_APPLE_NUM: ${{ github.event.schedule == '17 */3 * * *' && (vars.FGO_APPLE_NUM || '0') || '0' }}
           FGO_APPLE_AP_MIN: ${{ vars.FGO_APPLE_AP_MIN || '120' }}
+          FGO_CAN_REFRESH: ${{ secrets.FGO_UPDATE_PAT != '' }}
+        run: |
+          if [ -z "$FGO_AUTH_JSON" ]; then
+            echo "::notice::尚未配置 FGO_AUTH_JSON，跳过运行"
+            exit 0
+          fi
+          python checkin.py
 
       - name: Sync refreshed token back to repo secret
-        if: always()
+        if: always() && hashFiles('updated_auth.json') != ''
         run: python update_secret.py
         env:
           FGO_UPDATE_PAT: ${{ secrets.FGO_UPDATE_PAT }}
