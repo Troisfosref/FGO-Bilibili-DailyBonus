@@ -2,10 +2,12 @@ name: FGO B服每日签到
 
 on:
   schedule:
-    # 每天北京时间 01:05 (UTC 17:05) 运行签到
-    - cron: '5 17 * * *'
-    # 每 3 小时检查 AP, 达到阈值(默认120)则合成 1 个青铜果实 (UTC :17, 避开整点高峰)
-    - cron: '17 */3 * * *'
+    - cron: '5 1 * * *'
+      timezone: 'Asia/Shanghai'
+    - cron: '17 2,5,8,11,14,17,20,23 * * *'
+      timezone: 'Asia/Shanghai'
+    - cron: '31 17 15 12 *'
+      timezone: 'Asia/Shanghai'
   workflow_dispatch:  # 允许手动触发
 
 permissions:
@@ -34,7 +36,7 @@ jobs:
       - name: FGO daily check-in
         env:
           FGO_AUTH_JSON: ${{ secrets.FGO_AUTH_JSON }}
-          FGO_APPLE_NUM: ${{ github.event.schedule == '17 */3 * * *' && (vars.FGO_APPLE_NUM || '0') || '0' }}
+          FGO_APPLE_NUM: ${{ github.event.schedule == '17 2,5,8,11,14,17,20,23 * * *' && (vars.FGO_APPLE_NUM || '0') || '0' }}
           FGO_APPLE_AP_MIN: ${{ vars.FGO_APPLE_AP_MIN || '120' }}
           FGO_CAN_REFRESH: ${{ secrets.FGO_UPDATE_PAT != '' }}
         run: |
