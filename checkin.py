@@ -25,6 +25,7 @@ UPDATED_FILE = "updated_auth.json"
 REFRESH_THRESHOLD = 30 * 86400  # 剩余不足 30 天则刷新
 
 _START = time.time()
+CI = os.environ.get("GITHUB_ACTIONS") == "true"
 
 
 def log(msg: str) -> None:
@@ -34,7 +35,8 @@ def log(msg: str) -> None:
 
 def log_cb(msg: str) -> None:
     """传给 fgo_cn 的日志回调。"""
-    log(msg)
+    if not CI:
+        log(msg)
 
 
 def load_auth() -> tuple[dict, bool]:
@@ -119,7 +121,8 @@ def main() -> int:
         except ValueError:
             apple_min_ap = 120
         ap_min_txt = str(apple_min_ap)
-    log(f"开始签到: 御主={auth.get('nickname', '?')} 平台={auth.get('platform', 'android_bili')} "
+    account = "" if CI else f"御主={auth.get('nickname', '?')} 平台={auth.get('platform', 'android_bili')} "
+    log(f"开始签到: {account}"
         f"苹果合成={'关' if apple_num <= 0 else f'{apple_num}个/阈值{ap_min_txt}'}")
 
     changed = False
@@ -129,12 +132,15 @@ def main() -> int:
         log("B站 access_token 已过期, 请重新运行  python login_qr.py  扫码")
         return 1
 
-    if remaining < REFRESH_THRESHOLD and auth.get("refresh_token"):
+    can_refresh = not CI or os.environ.get("FGO_CAN_REFRESH") == "true"
+    if remaining < REFRESH_THRESHOLD and not can_refresh:
+        log("凭据即将到期，请重新扫码更新 FGO_AUTH_JSON")
+    elif remaining < REFRESH_THRESHOLD and auth.get("refresh_token"):
         log(f"token 剩余 {remaining / 86400:.0f} 天, 执行自动刷新…")
         try:
             new = fgo_cn.refresh_access_token(auth["access_token"], auth["refresh_token"])
         except fgo_cn.FgoError as exc:
-            log(f"自动刷新失败(将继续用现有 token 尝试签到): {exc}")
+            log("自动刷新失败，尝试现有凭据" if CI else f"自动刷新失败(将继续用现有 token 尝试签到): {exc}")
         else:
             auth.update(new)
             changed = True
@@ -155,10 +161,10 @@ def main() -> int:
             log_cb=log_cb,
         )
     except fgo_cn.FgoError as exc:
-        log(f"签到失败: {exc}")
+        log("签到失败，请检查授权状态及游戏维护公告" if CI else f"签到失败: {exc}")
         return 1
     except Exception as exc:
-        log(f"网络或解析错误: {type(exc).__name__}: {exc}")
+        log(f"网络或解析错误: {type(exc).__name__}" if CI else f"网络或解析错误: {type(exc).__name__}: {exc}")
         return 1
     finally:
         if changed:
@@ -166,6 +172,17 @@ def main() -> int:
 
     print()
     print("===== 签到成功 =====")
+    if CI:
+        if apple is not None:
+            if apple["converted"]:
+                log(f"苹果合成成功: {int(apple['converted'])} 个")
+            elif apple.get("ap_before") is None:
+                log("无法确认 AP，已跳过合成")
+            elif any("未达合成阈值" in e for e in apple["errors"]):
+                log("AP 未达阈值，已跳过合成")
+            else:
+                log("苹果合成未完成，请检查树苗和 AP")
+        return 0
     print(summarize(payload))
     if apple is not None:
         if apple.get("ap_before") is not None:
